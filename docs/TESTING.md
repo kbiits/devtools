@@ -705,7 +705,17 @@ Most cases below use this document, referred to as **the store doc**:
 - [ ] **Switch engine** - Choose **Tesseract**
   Expected: **Model** hides, **Language** shows; after a reload Tesseract is still selected
 - [ ] **PaddleOCR first run** - With PaddleOCR / PP-OCRv6 small, click **OCR whole image**
-  Expected: Status "Loading PaddleOCR and its model (~30 MB, first run only)...", then "Recognizing...", then "Done in Xs · confidence N%". Console has no ONNX Runtime "Removing initializer" spam
+  Expected: Status "Loading PaddleOCR...", then "Downloading PaddleOCR model: N / 29.8 MB (saved for next time)", then "Recognizing...", then "Done in Xs · confidence N%". The line under **Model** changes from "Downloads on first use, then saved" to "29.8 MB saved offline" with a **Delete** link. Console has no ONNX Runtime "Removing initializer" spam
+- [ ] **Saved model reused** - Reload the page and run PaddleOCR again with the Network tab open
+  Expected: No requests to `paddle-model-ecology.bj.bcebos.com`; status goes from "Loading PaddleOCR..." straight to "Recognizing..." (no download progress)
+- [ ] **Survives HTTP cache clear** - In browser settings → Privacy → Delete browsing data, tick only "Cached images and files", delete, then reload and run PaddleOCR
+  Expected: No request to the model host (the runtime files from jsDelivr download again, the model doesn't)
+- [ ] **Delete saved models** - Click **Delete** under Model
+  Expected: Status says the saved models were deleted; the line returns to "Downloads on first use, then saved"; OCR still works until reload, and after a reload the next run downloads again
+- [ ] **Both models counted** - Run with PP-OCRv6 small, then tiny
+  Expected: Saved size grows to about 35.8 MB
+- [ ] **file://** - Open `index.html` directly, open the OCR tab and run PaddleOCR
+  Expected: The line under Model says it needs the page served over http(s); running it shows an error explaining the model host blocks `file://` and suggesting `python -m http.server` or Tesseract
 - [ ] **Reading order** - OCR an image with two pieces of text side by side on one row (e.g. `Name: Alice` on the left and `Total: 12.50` on the right)
   Expected: PaddleOCR puts them on the same output line, left one first
 - [ ] **Accents and CJK** - OCR `Café crème, Straße über München` and `你好世界 こんにちは` with PaddleOCR

@@ -14,10 +14,15 @@ DevTools.OcrTool = (function() {
   const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/+esm';
   const ORT_WASM_PATH = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/';
   const PADDLE_MODELS = {
-    'v6-small': { textDetectionModelName: 'PP-OCRv6_small_det', textRecognitionModelName: 'PP-OCRv6_small_rec', size: '~30 MB' },
-    'v6-tiny': { textDetectionModelName: 'PP-OCRv6_tiny_det', textRecognitionModelName: 'PP-OCRv6_tiny_rec', size: '~6 MB' }
+    'v6-small': { textDetectionModelName: 'PP-OCRv6_small_det', textRecognitionModelName: 'PP-OCRv6_small_rec' },
+    'v6-tiny': { textDetectionModelName: 'PP-OCRv6_tiny_det', textRecognitionModelName: 'PP-OCRv6_tiny_rec' }
   };
   const ENGINE_KEY = 'ocrEngine';
+  // Model .tar files are kept in Cache Storage: unlike the HTTP cache (Baidu's files expire in days),
+  // entries stay until the user deletes them. Bump the name to invalidate everything saved
+  const MODEL_CACHE = 'devtools-ocr-models-v1';
+  const MODEL_BASE_URL = 'https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/';
+  const BYTES_HEADER = 'X-Model-Bytes';
 
   let canvas, ctx, wrap, dropzone, output, status, engineSelect;
   let image = null;
@@ -28,6 +33,7 @@ DevTools.OcrTool = (function() {
   let paddleModule = null; // Promise<module>
   let paddle = null;     // Promise<PaddleOCR instance>
   let paddleModel = null;
+  let saveWarning = '';  // set when a downloaded model couldn't be saved (e.g. quota)
   let jobId = 0;
   let busy = 0;
 
@@ -218,11 +224,21 @@ DevTools.OcrTool = (function() {
       if (paddle) paddle.then(old => old.dispose()).catch(() => {});
       paddleModel = model;
       const { textDetectionModelName, textRecognitionModelName } = PADDLE_MODELS[model];
-      paddle = paddleModule.then(m => m.PaddleOCR.create({
-        textDetectionModelName,
-        textRecognitionModelName,
-        ortOptions: { backend: 'wasm', wasmPaths: ORT_WASM_PATH }
-      }));
+      paddle = Promise.all([paddleModule, loadPaddleModels(model)]).then(([m, [detBlob, recBlob]]) => {
+        // PaddleOCR fetches each asset URL itself, so hand it in-memory copies of the saved files
+        const detUrl = URL.createObjectURL(detBlob);
+        const recUrl = URL.createObjectURL(recBlob);
+        return m.PaddleOCR.create({
+          textDetectionModelName,
+          textDetectionModelAsset: { url: detUrl },
+          textRecognitionModelName,
+          textRecognitionModelAsset: { url: recUrl },
+          ortOptions: { backend: 'wasm', wasmPaths: ORT_WASM_PATH }
+        }).finally(() => {
+          URL.revokeObjectURL(detUrl);
+          URL.revokeObjectURL(recUrl);
+        });
+      });
     }
     const pending = paddle;
     return pending.catch(err => {
@@ -232,6 +248,122 @@ DevTools.OcrTool = (function() {
       }
       throw err;
     });
+  }
+
+  // --- saved models ------------------------------------------------------
+
+  function mb(bytes) {
+    return (bytes / 1048576).toFixed(1);
+  }
+
+  // Cache Storage only exists in secure contexts (https, localhost); over file:// models are re-downloaded
+  function openModelCache() {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open(MODEL_CACHE).catch(() => null);
+  }
+
+  function readWithProgress(res, onBytes) {
+    if (!res.body || !res.body.getReader) return res.blob();
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    const pump = () => reader.read().then(({ done, value }) => {
+      if (done) return new Blob(chunks);
+      chunks.push(value);
+      received += value.byteLength;
+      onBytes(received);
+      return pump();
+    });
+    return pump();
+  }
+
+  // Best effort: asks the browser not to evict this site's storage under disk pressure.
+  // Chrome decides silently; Firefox may show a permission prompt
+  function requestPersistentStorage() {
+    if (!navigator.storage || !navigator.storage.persist) return;
+    navigator.storage.persisted()
+      .then(already => already || navigator.storage.persist())
+      .catch(() => { /* not supported here; the cache still works, it just may be evicted */ });
+  }
+
+  // Resolves to the model .tar as a Blob: from Cache Storage when saved, otherwise downloaded and saved
+  function loadModelBlob(name, onProgress) {
+    const url = `${MODEL_BASE_URL}${name}_onnx_infer.tar`;
+    return openModelCache().then(cache => {
+      const saved = cache ? cache.match(url) : Promise.resolve(null);
+      return saved.then(hit => {
+        if (hit) return hit.blob();
+
+        return fetch(url).catch(() => {
+          throw new Error(location.protocol === 'file:'
+            ? 'PaddleOCR models can\'t be downloaded when index.html is opened as a file (the model host blocks it). Serve the folder over http (python -m http.server) or switch the engine to Tesseract.'
+            : `Couldn't download the PaddleOCR model ${name}. Check your connection, or switch the engine to Tesseract.`);
+        }).then(res => {
+          if (!res.ok) throw new Error(`Downloading ${name} failed: HTTP ${res.status}`);
+          const total = Number(res.headers.get('Content-Length')) || 0;
+          return readWithProgress(res, received => onProgress(received, total)).then(blob => {
+            if (total && blob.size !== total) throw new Error(`Downloading ${name} was cut off (${mb(blob.size)} of ${mb(total)} MB). Try again.`);
+            if (!cache) return blob;
+            const copy = new Response(blob, { headers: { 'Content-Type': 'application/x-tar', [BYTES_HEADER]: String(blob.size) } });
+            return cache.put(url, copy)
+              .then(() => { requestPersistentStorage(); updateSavedInfo(); })
+              .catch(err => { saveWarning = `Model not saved for offline use (${err && err.name ? err.name : 'storage error'}); it will download again next time.`; })
+              .then(() => blob);
+          });
+        });
+      });
+    });
+  }
+
+  function loadPaddleModels(model) {
+    const { textDetectionModelName, textRecognitionModelName } = PADDLE_MODELS[model];
+    const progress = {};
+    const report = () => {
+      const parts = Object.values(progress);
+      const received = parts.reduce((sum, p) => sum + p.received, 0);
+      // Only show a total once both files have reported their size, or it jumps mid-download
+      const total = parts.length === 2 && parts.every(p => p.total) ? parts[0].total + parts[1].total : 0;
+      if (busy) setStatus(`Downloading PaddleOCR model: ${mb(received)}${total ? ` / ${mb(total)}` : ''} MB (saved for next time)`);
+    };
+    return Promise.all([textDetectionModelName, textRecognitionModelName].map(name =>
+      loadModelBlob(name, (received, total) => {
+        progress[name] = { received, total };
+        report();
+      })
+    ));
+  }
+
+  function updateSavedInfo() {
+    const info = document.getElementById('ocr-saved-info');
+    const btn = document.getElementById('btn-ocr-delete-models');
+    if (location.protocol === 'file:') {
+      info.textContent = 'Needs the page served over http(s); use Tesseract here';
+      btn.classList.add('hidden');
+      return;
+    }
+    if (!window.caches) {
+      info.textContent = 'Models can only be saved over https or localhost';
+      btn.classList.add('hidden');
+      return;
+    }
+    openModelCache()
+      .then(cache => (cache ? cache.keys().then(reqs => Promise.all(reqs.map(req => cache.match(req)))) : []))
+      .then(responses => {
+        const bytes = responses.reduce((sum, res) => sum + (Number(res && res.headers.get(BYTES_HEADER)) || 0), 0);
+        info.textContent = bytes ? `${mb(bytes)} MB saved offline` : 'Downloads on first use, then saved';
+        btn.classList.toggle('hidden', !bytes);
+      })
+      .catch(err => { info.textContent = `Saved models unavailable: ${err && err.message ? err.message : err}`; });
+  }
+
+  function deleteSavedModels() {
+    if (!window.caches) return;
+    caches.delete(MODEL_CACHE)
+      .then(() => {
+        updateSavedInfo();
+        setStatus('Saved models deleted. The model in use stays loaded until you reload the page.');
+      })
+      .catch(err => showError(`Could not delete saved models: ${err && err.message ? err.message : err}`));
   }
 
   // Paddle returns one item per detected text box; rebuild reading order by grouping boxes into rows
@@ -279,7 +411,11 @@ DevTools.OcrTool = (function() {
   function runTesseract(source, lang) {
     return getWorker(lang)
       .then(w => w.recognize(source))
-      .then(({ data }) => ({ text: data.text, confidence: data.confidence }));
+      .then(({ data }) => {
+        // Tesseract.js already keeps language data in IndexedDB; this protects it from eviction too
+        requestPersistentStorage();
+        return { text: data.text, confidence: data.confidence };
+      });
   }
 
   function onProgress(m) {
@@ -325,9 +461,7 @@ DevTools.OcrTool = (function() {
 
     setBusy(1);
     if (engine === 'paddle') {
-      setStatus(paddle && paddleModel === model
-        ? 'Recognizing...'
-        : `Loading PaddleOCR and its model (${PADDLE_MODELS[model].size}, first run only)...`);
+      setStatus(paddle && paddleModel === model ? 'Recognizing...' : 'Loading PaddleOCR...');
     } else {
       setStatus(worker && workerLang === lang ? 'Recognizing...' : 'Loading Tesseract and language data (first run only)...');
     }
@@ -340,9 +474,11 @@ DevTools.OcrTool = (function() {
         output.value = append ? `${output.value.replace(/\s+$/, '')}\n\n${text}` : text;
 
         const secs = ((performance.now() - started) / 1000).toFixed(1);
-        setStatus(text
+        setStatus((text
           ? `Done in ${secs}s · confidence ${Math.round(result.confidence)}%`
-          : `No text found (${secs}s). Try a tighter selection, or another engine or language.`);
+          : `No text found (${secs}s). Try a tighter selection, or another engine or language.`)
+          + (saveWarning ? ` · ${saveWarning}` : ''));
+        saveWarning = '';
       })
       .catch(err => {
         if (id !== jobId) return;
@@ -402,6 +538,8 @@ DevTools.OcrTool = (function() {
       try { savedEngine = localStorage.getItem(ENGINE_KEY); } catch (err) { /* storage unavailable */ }
       setEngine(savedEngine === 'tesseract' ? 'tesseract' : 'paddle');
       engineSelect.addEventListener('change', () => setEngine(engineSelect.value));
+      document.getElementById('btn-ocr-delete-models').addEventListener('click', deleteSavedModels);
+      updateSavedInfo();
 
       canvas.addEventListener('pointerdown', onPointerDown);
       canvas.addEventListener('pointermove', onPointerMove);

@@ -452,7 +452,7 @@
         <div id="ocr-error" class="error-box hidden bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border border-red-300 dark:border-red-700 rounded p-3 text-sm font-mono"></div>
 
         <!-- Toolbar -->
-        <div class="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded p-4 flex flex-wrap gap-6 items-end">
+        <div class="bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded p-4 flex flex-wrap gap-6 items-start">
           <div>
             <label class="text-sm font-medium block mb-1" for="ocr-engine">Engine</label>
             <select id="ocr-engine">
@@ -467,6 +467,10 @@
               <option value="v6-small" selected>PP-OCRv6 small (accurate, ~30 MB)</option>
               <option value="v6-tiny">PP-OCRv6 tiny (faster, ~6 MB)</option>
             </select>
+            <div class="text-xs mt-1 flex gap-2 items-center">
+              <span id="ocr-saved-info" class="text-gray-500 dark:text-gray-400"></span>
+              <button id="btn-ocr-delete-models" class="hidden text-blue-600 dark:text-blue-400 hover:underline" title="Remove the downloaded PaddleOCR models from this browser">Delete</button>
+            </div>
           </div>
 
           <div data-ocr-engine-opts="tesseract" class="hidden">

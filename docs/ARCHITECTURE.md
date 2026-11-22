@@ -126,10 +126,12 @@ Text recognition over an image with one of two engines, picked in the **Engine**
 - **PaddleOCR (default)** — [PaddleOCR.js](https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js) `@paddleocr/paddleocr-js@0.4.2`, an ES module, loaded with `import()` from jsDelivr's `+esm` endpoint the first time it's needed (no `<script>` tag). Details:
   - `onnxruntime-web@1.26.0/+esm` is imported first, at the exact URL the Paddle bundle imports, so the two share one module instance; that lets us set `ort.env.logLevel = 'error'` to silence the per-model graph-cleanup warnings. `wasmPaths` points at the same ORT version's `dist/`
   - Models are chosen by explicit name (`PP-OCRv6_small_*` or `PP-OCRv6_tiny_*`); a model change disposes the old instance
+  - **Saved models** — `loadModelBlob` fetches each model `.tar` from Baidu's host itself (streamed, for download progress), checks it against `Content-Length`, and saves it to Cache Storage (`devtools-ocr-models-v1`, with an `X-Model-Bytes` header for the size readout). Later loads read it from there with no network request. The blobs are passed to `PaddleOCR.create` as `*ModelAsset: { url: blob: }` and revoked once it resolves. A failed save (e.g. quota) still uses the download and adds a note to the status line. Bump the cache name to invalidate saved models
   - Runs on the main thread: the SDK's worker mode builds a module `Worker` from the package URL, which browsers refuse cross-origin. `nextPaint()` lets the status text render before inference blocks
   - `joinPaddleLines` rebuilds reading order from the per-line boxes: sort by vertical centre, group boxes whose centres are within half a line height into rows, sort each row by x
   - jsDelivr generates `+esm` bundles on request, so no SRI hash is possible; the versions in both URLs are pinned
-- **Tesseract** — [Tesseract.js](https://github.com/naptha/tesseract.js) v7.0.0 (a `<script>` tag with a pinned version + SRI hash, exposes `window.Tesseract`). One worker, created lazily; a language change calls `worker.reinitialize(lang)`. The worker, WASM core and `traineddata` files come from jsDelivr
+- **Tesseract** — [Tesseract.js](https://github.com/naptha/tesseract.js) v7.0.0 (a `<script>` tag with a pinned version + SRI hash, exposes `window.Tesseract`). One worker, created lazily; a language change calls `worker.reinitialize(lang)`. The worker, WASM core and `traineddata` files come from jsDelivr; Tesseract.js saves the language data in IndexedDB (`keyval-store`) by itself
+- **Persistent storage** — after a model is saved or a Tesseract run succeeds, `requestPersistentStorage` calls `navigator.storage.persist()` (best effort) so the browser doesn't evict saved models under storage pressure
 - **Failures** — a failed import, model load or worker creation is dropped so the next run retries, and the error is shown in the panel
 - **Stale results** — each run gets an incrementing job id; a result is only written if it's still the latest job
 - Results go into an editable `<textarea>` (`.value`, never HTML); copy uses `DevTools.copyToClipboard`
@@ -175,6 +177,10 @@ User input → debounce(300ms) → DevTools.PyToJson.convert() ──→ tokeniz
 - **Value**: `'viewer'` | `'transform'` | `'pytojson'` | `'base64'` | `'datetime'` | `'annotate'` | `'ocr'`
 - **Purpose**: Restore tab state across page reloads
 - **Key**: `ocrEngine` — the OCR tool's engine, `'paddle'` (default) | `'tesseract'`
+
+### Cache Storage / IndexedDB
+- **Cache** `devtools-ocr-models-v1` — downloaded PaddleOCR model `.tar` files, keyed by their original URL; removed with the OCR tool's **Delete** link
+- **IndexedDB** `keyval-store` — Tesseract.js language data (managed by the library)
 
 ### Module-level state
 - **JSONViewer**: `collapsedPaths` Set, `lastParsedValue`

@@ -94,7 +94,7 @@ ruby -run -ehttpd . -p8000
 ### Example 6: OCR
 1. Click **OCR** tab
 2. Take a screenshot of some text and press Cmd/Ctrl+V
-3. Drag a box around a paragraph: the text appears on the right (the first run takes a few seconds to download the PaddleOCR model, ~30 MB)
+3. Drag a box around a paragraph: the text appears on the right (the first run takes a few seconds to download the PaddleOCR model, ~30 MB; it's saved in the browser, so later visits skip the download)
 4. Click **Copy**, or **OCR whole image** to read everything
 5. For Arabic, Cyrillic, Korean or Hindi text, switch **Engine** to **Tesseract** and pick the language
 

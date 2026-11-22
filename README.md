@@ -229,7 +229,12 @@ Pull text out of a screenshot or photo. Recognition runs in the browser with a c
   - **PP-OCRv6 tiny** (~6 MB) — quicker download, fine for Latin text, weaker on Chinese/Japanese
 - **Tesseract** — [Tesseract.js](https://github.com/naptha/tesseract.js) with a **Language** picker: English plus 16 others and an English + Arabic mix. Use it for scripts PaddleOCR doesn't cover here: Arabic, Cyrillic, Korean, Hindi
 
-Both download their engine and model files the first time they're used, then the browser caches them.
+**Saved models:** both engines download their model files once and keep them in the browser's site storage, so they don't come back down when the HTTP cache expires:
+- PaddleOCR models go into Cache Storage. The line under **Model** shows how much is saved (e.g. "29.8 MB saved offline"), and **Delete** removes them. While downloading, the status shows progress (`Downloading PaddleOCR model: 12.3 / 29.8 MB`)
+- Tesseract.js keeps its language data in IndexedDB on its own
+- After the first successful run the page asks the browser for persistent storage (`navigator.storage.persist()`), so the saved files aren't evicted when the disk fills up. Chrome and Edge decide silently based on how much you use the site; Firefox may show a prompt
+- Saving needs a secure context (`https` or `localhost`); over plain `http` on another host the models work but are downloaded again each session
+- PaddleOCR doesn't work when `index.html` is opened as a file: Baidu's model host rejects the `null` origin `file://` pages send. The tool says so and suggests serving the folder or using Tesseract
 
 **Recognizing text:**
 - **Select a region** — drag a box on the image. With **Run OCR when a region is drawn** checked (the default) it's read straight away; otherwise click **OCR selection**. Esc or **Clear selection** removes the box
@@ -244,6 +249,7 @@ Both download their engine and model files the first time they're used, then the
 - PaddleOCR returns one box per detected text line; boxes are regrouped into rows by vertical position and joined left to right, so side-by-side text (`Name: Alice   Total: 12.50`) comes out on one line
 - PaddleOCR runs on the main thread (its worker mode can't start from a cross-origin CDN), so the page is busy for the second or two each recognition takes
 - Each engine is created lazily on first use and reused. Changing Tesseract's language reinitializes its worker; changing the PaddleOCR model disposes the old one
+- PaddleOCR model `.tar` files are fetched by this tool (not the SDK), saved to Cache Storage, and handed to the SDK as `blob:` URLs. The HTTP cache can't be relied on for them: Baidu serves them with an `Expires` only days ahead, while jsDelivr's runtime files are `immutable` for a year
 - Loaded from CDNs:
   - `tesseract.js@7.0.0` from jsDelivr (pinned, SRI hash), which fetches its worker, WASM core and `traineddata` files from jsDelivr
   - `@paddleocr/paddleocr-js@0.4.2` through jsDelivr's `+esm` endpoint with `import()`. The version is pinned, but jsDelivr generates that bundle on request, so it can't carry an SRI hash. It pulls `onnxruntime-web@1.26.0` and OpenCV.js from jsDelivr and the model `.tar` files from Baidu's `paddle-model-ecology.bj.bcebos.com`
@@ -264,7 +270,7 @@ Both download their engine and model files the first time they're used, then the
 - **JSON Transformer**: Use the toolbar buttons to apply transformations. Input and output are independent (use "Copy" button to copy the output). Hit **Expand** on either pane for a full-window editor, **Esc** to come back
 - **Python Converter**: Paste Python literal syntax → converts to formatted JSON. Supports live debounced conversion.
 - **Image Annotator**: Paste a screenshot, pick a tool and color, drag to draw. Serve over `localhost` if you want "Copy image" to work — clipboard image writes need a secure context.
-- **OCR**: Paste a screenshot and drag a box around the text you want. PaddleOCR is the default and the more accurate engine; switch to Tesseract for Arabic, Cyrillic, Korean or Hindi. The first run takes a few seconds while the engine and model download.
+- **OCR**: Paste a screenshot and drag a box around the text you want. PaddleOCR is the default and the more accurate engine; switch to Tesseract for Arabic, Cyrillic, Korean or Hindi. The first run takes a few seconds while the engine and model download; after that the model is saved in the browser.
 
 ## Releasing
 
@@ -324,7 +330,7 @@ Tested on Chrome/Edge 90+, Firefox 88+, Safari 14+.
 2. **Key case conversion**: Ambiguous acronym runs (e.g., `HTTPSConnectionID`) may not split perfectly. See the algorithm description above for exact behavior.
 3. **CSV**: Cannot round-trip `null` vs. empty string (both become empty cells). Ragged rows (fewer columns than header) are padded with empty strings.
 4. **Python converter**: Limited to literal data structures; no expressions, variables, or comprehensions.
-5. **OCR**: Needs network access on first use for each engine and model (PaddleOCR's default model is ~30 MB). PaddleOCR blocks the page briefly while it recognizes, and its models here cover Latin scripts, Chinese and Japanese only. Accuracy depends on the image: low-resolution, skewed, handwritten or stylized text may come back garbled. It returns plain text only; table layout isn't preserved.
+5. **OCR**: Needs network access on first use for each engine and model (PaddleOCR's default model is ~30 MB, then saved in the browser; clearing site data removes it). PaddleOCR blocks the page briefly while it recognizes, and its models here cover Latin scripts, Chinese and Japanese only. Accuracy depends on the image: low-resolution, skewed, handwritten or stylized text may come back garbled. It returns plain text only; table layout isn't preserved.
 6. **Tree view**: Very deeply nested JSON (1000+ levels) may hit recursion limits; not recommended for pathologically deep structures.
 
 ## Examples
