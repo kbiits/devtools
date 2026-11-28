@@ -587,6 +587,33 @@ Most cases below use this document, referred to as **the store doc**:
 - [ ] **Consecutive labels** - With the text tool, click, type, then click elsewhere without pressing Enter
   Expected: First label is committed, a fresh input opens at the new spot
 
+### Editing Marks (Select tool)
+
+- [ ] **Select** - Draw a few marks, choose **Select**, click one
+  Expected: Dashed blue outline around it; rectangles show 4 corner handles, arrows show 2 end handles; the toolbar color/stroke/text size switch to the mark's own style
+- [ ] **Select inside a rectangle** - Click the empty middle of a rectangle
+  Expected: The rectangle is selected; a label or arrow drawn inside it is still picked when clicked directly
+- [ ] **Move** - Drag a selected text label, arrow, pen stroke and rectangle
+  Expected: Each follows the cursor and stays where released; nothing is left at the old spot
+- [ ] **Resize rectangle** - Drag a corner handle, including past the opposite corner
+  Expected: The opposite corner stays put; dragging past it flips the box without glitches
+- [ ] **Re-aim arrow** - Drag the arrowhead handle and the tail handle
+  Expected: Only that end moves; the head stays at the end point
+- [ ] **Edit text (double-click)** - Double-click a label
+  Expected: Input opens over it with the current text selected and the label hidden underneath; Enter saves the new text, Esc keeps the old one
+- [ ] **Edit text (Text tool)** - With **Text** active, click an existing label
+  Expected: It opens for editing instead of starting a new label; clicking empty space still starts a new one
+- [ ] **Empty edit** - Edit a label, delete all its text, press Enter
+  Expected: The label is removed
+- [ ] **Restyle** - Select a mark and click another color, stroke width or (for text) size
+  Expected: The selected mark changes; dragging the custom color picker updates it live and one **Undo** reverts the whole pick
+- [ ] **Keyboard** - With a mark selected press arrow keys, Shift+arrows, Enter (on a label), Delete, Esc
+  Expected: Nudges 1px / 10px, Enter opens the label editor, Delete removes the mark, Esc deselects. Backspace while typing in the label editor edits the text, it doesn't delete the mark
+- [ ] **Switch tool** - Select a mark, then pick **Rectangle**
+  Expected: The selection outline disappears and drawing works as usual
+- [ ] **Clean export** - Select a mark, then **Download PNG** and **Copy image**
+  Expected: Neither output contains the dashed outline or handles; the mark stays selected on screen
+
 ### Styling
 
 - [ ] **Preset colors** - Click each swatch, then draw
@@ -602,8 +629,12 @@ Most cases below use this document, referred to as **the store doc**:
 
 - [ ] **Undo button** - Draw three shapes, click **Undo** twice
   Expected: Last two shapes disappear, first remains, image intact
+- [ ] **Undo edits** - Move a mark, resize a rectangle, edit a label's text, delete a mark, then **Undo** four times
+  Expected: Each step reverts in reverse order (deleted mark returns, text reverts, size reverts, mark goes back)
+- [ ] **Undo clear** - Click **Clear marks**, then **Undo**
+  Expected: All marks come back
 - [ ] **Undo shortcut** - Press Cmd/Ctrl+Z
-  Expected: Same as the Undo button; typing Cmd/Ctrl+Z inside the text input does not remove shapes
+  Expected: Same as the Undo button; Cmd/Ctrl+Z inside the text input or a dropdown does not undo marks
 - [ ] **Undo with nothing left** - Click **Undo** on a clean image repeatedly
   Expected: No error, image stays
 - [ ] **Clear marks** - Draw several shapes, click **Clear marks**

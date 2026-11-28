@@ -192,19 +192,29 @@ Mark up a screenshot right in the browser — paste, draw, copy back out. No upl
 - **Rectangle** — drag to box an area
 - **Arrow** — drag from tail to head
 - **Pen** — freehand scribble
-- **Text** — click where you want the label, type, press Enter (Esc cancels). Text is drawn with a white halo so it stays readable over busy screenshots.
+- **Text** — click where you want the label, type, press Enter (Esc cancels). Clicking an existing label edits it instead. Text is drawn with a white halo so it stays readable over busy screenshots.
+
+**Editing marks (Select tool):**
+- Click a mark to select it (dashed outline). Clicking anywhere inside a rectangle selects it too; a mark drawn on top of a rectangle wins
+- Drag to **move** it; **arrow keys** nudge it by 1px (Shift: 10px, in screen pixels)
+- Drag the corner handles to **resize** a rectangle, or the end handles to re-aim an **arrow**
+- **Double-click** a label (or press Enter with it selected) to **edit its text**; clearing the text removes the label
+- With a mark selected, the color, stroke and text-size controls **restyle it**, and show its current style
+- **Delete**/Backspace removes it, **Esc** deselects
+- The selection outline is never included in Copy image or Download PNG
 
 **Options:**
 - Five preset colors plus a full color picker
 - Four stroke widths and four text sizes
-- **Undo** (or Cmd/Ctrl+Z) removes the last mark, **Clear marks** removes all of them, **Remove image** starts over
+- **Undo** (or Cmd/Ctrl+Z) steps back through every change — new marks, moves, resizes, text edits, restyles, deletes and **Clear marks**. **Remove image** starts over
 
 **Getting the image out:**
 - **Copy image** puts the annotated PNG on the clipboard (needs a secure context — `localhost` or `https`, not `file://`)
 - **Download PNG** saves it as `annotated-<timestamp>.png`
 
 **Implementation notes:**
-- Annotations are kept as a list of shape objects and re-rendered on every change, so undo is exact and the original image is never destroyed
+- Annotations are kept as a list of shape objects and re-rendered on every change, so marks stay editable and the original image is never destroyed
+- Undo keeps snapshots of that list (up to 100 steps), so any change can be undone, not just the last mark drawn
 - The canvas is always the image's natural pixel size and scaled down with CSS, so exports are full resolution regardless of zoom
 - Pointer coordinates are mapped through the display-to-canvas scale factor, so drawing stays accurate on a scaled-down image
 
@@ -269,7 +279,7 @@ Pull text out of a screenshot or photo. Recognition runs in the browser with a c
 - **JSON Viewer**: Type or paste JSON → tree renders automatically after a 300ms pause (debounced so typing doesn't lag)
 - **JSON Transformer**: Use the toolbar buttons to apply transformations. Input and output are independent (use "Copy" button to copy the output). Hit **Expand** on either pane for a full-window editor, **Esc** to come back
 - **Python Converter**: Paste Python literal syntax → converts to formatted JSON. Supports live debounced conversion.
-- **Image Annotator**: Paste a screenshot, pick a tool and color, drag to draw. Serve over `localhost` if you want "Copy image" to work — clipboard image writes need a secure context.
+- **Image Annotator**: Paste a screenshot, pick a tool and color, drag to draw. Switch to **Select** to move, resize, restyle or re-word what you drew. Serve over `localhost` if you want "Copy image" to work — clipboard image writes need a secure context.
 - **OCR**: Paste a screenshot and drag a box around the text you want. PaddleOCR is the default and the more accurate engine; switch to Tesseract for Arabic, Cyrillic, Korean or Hindi. The first run takes a few seconds while the engine and model download; after that the model is saved in the browser.
 
 ## Releasing

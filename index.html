@@ -374,6 +374,7 @@
           <div>
             <label class="text-sm font-medium block mb-1">Tool</label>
             <div class="flex gap-2">
+              <button data-annotate-tool="select" class="px-3 py-1.5 rounded text-sm font-medium" title="Select, move and edit existing marks">Select</button>
               <button data-annotate-tool="rect" class="px-3 py-1.5 rounded text-sm font-medium">Rectangle</button>
               <button data-annotate-tool="arrow" class="px-3 py-1.5 rounded text-sm font-medium">Arrow</button>
               <button data-annotate-tool="pen" class="px-3 py-1.5 rounded text-sm font-medium">Pen</button>
@@ -427,7 +428,7 @@
         </div>
 
         <div class="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
-          <span>Drag to draw &middot; Text tool: click, type, press Enter &middot; Cmd/Ctrl+Z to undo</span>
+          <span>Drag to draw &middot; Text: click, type, Enter (click a label to edit it) &middot; Select: drag a mark to move it, handles to resize, double-click text to edit, Delete removes &middot; Cmd/Ctrl+Z undoes</span>
           <span id="annotate-info" class="font-mono"></span>
         </div>
 

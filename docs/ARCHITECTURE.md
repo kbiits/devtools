@@ -119,6 +119,14 @@ Epoch conversion and date arithmetic, all recalculated live on `input`/`change`:
 - **Live clock** — a 1s `setInterval` that runs only while the panel is visible (`onShow`/`onHide` from `app.js`)
 - Results are rendered with `createElement` + `textContent`
 
+### image-annotator.js
+Canvas annotation over a pasted/dropped/uploaded image:
+- **Model** — marks are plain objects in `shapes` (`rect`, `arrow`, `pen`, `text`), redrawn over the image on every change; the canvas is the image's natural size, scaled with CSS, and pointer coordinates are mapped back through `scale()`
+- **Select tool** — `shapeAt` hit-tests topmost first: strokes, arrow lines, pen segments and text boxes before rectangle interiors, with a tolerance in screen pixels. A drag records `{ kind: 'move' | 'resize', orig }` and recomputes the shape from `orig` each move (`translated` / `resized`), so there's no accumulated drift
+- **Text editing** — the same `<input>` overlay used for new labels; `editingIndex` hides the label being edited and `commitText` replaces (or, if emptied, removes) it
+- **Undo** — `history` holds JSON snapshots of `shapes` (max 100), pushed before every change; a drag pushes once on release, and the color picker once per pick
+- **Export** — `render(true)` draws without the selection outline for Download/Copy, then the normal view is redrawn
+
 ### ocr-tool.js
 Text recognition over an image with one of two engines, picked in the **Engine** select (saved to `localStorage` as `ocrEngine`):
 - **Image + selection** — same load paths as the annotator (paste/drop/upload); the canvas is the image's natural size, scaled with CSS, and pointer coordinates are mapped back to image pixels. The selection is drawn as a dimmed overlay with a dashed outline

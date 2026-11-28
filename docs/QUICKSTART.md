@@ -34,7 +34,7 @@ ruby -run -ehttpd . -p8000
 3. **JSON Transformer** - Format, minify, sort, extract (JSONPath), convert case, escape/unescape, CSV conversion
 4. **Python → JSON** - Convert Python literals (dicts, lists, tuples, etc.) to JSON
 5. **Date & Time** - Epoch ⇄ date conversion, add/subtract durations, difference between two dates
-6. **Image Annotator** - Paste a screenshot, draw boxes/arrows/text, copy or download the PNG
+6. **Image Annotator** - Paste a screenshot, draw boxes/arrows/text, move or re-edit them with Select, copy or download the PNG
 7. **OCR** - Paste an image, drag a box around some text (or OCR the whole image), copy the extracted text
 
 ## Try It Now
